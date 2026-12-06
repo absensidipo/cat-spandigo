@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>CAT Ujian Online - SMP Pangeran Diponegoro</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Library WebRTC PeerJS untuk Live Video Streaming Real-Time seperti CCTV -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
     body { background-color: #f0f4f8; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none; }
     .card-box { border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); border: none; }
@@ -25,7 +27,7 @@
     }
     .opsi-label:hover { background-color: #e9f2ff; border-color: #0d6efd; }
     .opsi-radio:checked + .opsi-label { background-color: #0d6efd; color: #fff; border-color: #0a58ca; font-weight: 600; }
-    .live-cam-img { width: 100%; height: 160px; object-fit: cover; transform: scaleX(-1); background: #000; }
+    .cctv-video { width: 100%; height: 185px; object-fit: cover; transform: scaleX(-1); background: #000; display: block; }
   </style>
 </head>
 <body oncontextmenu="return false;">
@@ -51,7 +53,7 @@
         <!-- Login Siswa -->
         <div id="form-login-siswa">
           <div class="alert alert-warning py-2 small">
-            <strong>Wajib Kamera:</strong> Izinkan kamera depan sebelum masuk. Guru pengawas memantau kamera secara langsung selama ujian!
+            <strong>Wajib Kamera:</strong> Izinkan kamera depan sebelum masuk. Kamera akan terhubung <em>live</em> ke layar pengawas selama ujian!
           </div>
           <div class="mb-3">
             <label class="form-label fw-semibold">NISN Peserta</label>
@@ -163,7 +165,7 @@
 </div>
 
 <!-- ========================================== -->
-<!-- 3. PANEL GURU (SOAL, LIVE KAMERA, REKAP WA) -->
+<!-- 3. PANEL GURU (SOAL, CCTV REALTIME, REKAP) -->
 <!-- ========================================== -->
 <div id="view-guru" class="container-fluid py-4 hidden">
   <div class="d-flex justify-content-between align-items-center bg-white p-3 rounded shadow-sm mb-4">
@@ -176,7 +178,7 @@
 
   <ul class="nav nav-tabs mb-3">
     <li class="nav-item"><button class="nav-link active fw-bold" onclick="switchGuruTab('ujian', this)">1. Daftar Ujian & Input Soal</button></li>
-    <li class="nav-item"><button class="nav-link fw-bold text-danger" onclick="switchGuruTab('live', this)">2. ● Pantau Live Kamera Siswa</button></li>
+    <li class="nav-item"><button class="nav-link fw-bold text-danger" onclick="switchGuruTab('live', this)">2. ● CCTV Live Kamera Siswa</button></li>
     <li class="nav-item"><button class="nav-link fw-bold" onclick="switchGuruTab('nilai', this)">3. Hasil, Koreksi & Rekap Kelas</button></li>
   </ul>
 
@@ -282,14 +284,14 @@
     </div>
   </div>
 
-  <!-- TAB 2: PANTAU LIVE KAMERA SISWA (TANPA PENYIMPANAN) -->
+  <!-- TAB 2: CCTV LIVE STREAMING REALTIME -->
   <div id="tab-guru-live" class="card card-box p-3 hidden">
     <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
       <div>
-        <h6 class="fw-bold text-danger mb-0">● Pemantauan Kamera Langsung Peserta Ujian</h6>
-        <small class="text-muted">Tampilan otomatis diperbarui setiap 5 detik selama siswa mengerjakan ujian (tanpa menyimpan file foto).</small>
+        <h6 class="fw-bold text-danger mb-0">● CCTV Pengawasan Ujian (Video Streaming Real-Time)</h6>
+        <small class="text-muted" id="status-koneksi-cctv">Menghubungkan saluran video...</small>
       </div>
-      <button onclick="muatLiveMonitorGuru()" class="btn btn-sm btn-outline-danger fw-bold">Segarkan Sekarang</button>
+      <button onclick="sinkronPesertaCCTV()" class="btn btn-sm btn-outline-danger fw-bold">Cek Peserta Masuk Baru</button>
     </div>
     <div id="grid-live-kamera" class="row g-3"></div>
   </div>
@@ -321,7 +323,6 @@
       </table>
     </div>
 
-    <!-- Panel Detail Lembar Jawaban & Koreksi Esai -->
     <div id="panel-koreksi-siswa" class="mt-4 p-3 bg-light border rounded hidden">
       <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
         <h6 class="fw-bold text-primary mb-0" id="judul-koreksi-siswa">Lembar Jawaban Siswa</h6>
@@ -333,7 +334,6 @@
       </div>
     </div>
 
-    <!-- Box Preview Rekap Kelas Siap Share ke Grup WhatsApp -->
     <div id="panel-rekap-wa" class="mt-4 p-3 bg-white border border-success rounded hidden">
       <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
         <h6 class="fw-bold text-success mb-0">Rekap Hasil Ujian Satu Kelas (Siap Bagikan ke Grup Kelas)</h6>
@@ -409,7 +409,7 @@
         <h6 class="fw-bold border-bottom pb-2">Navigasi Nomor</h6>
         <div id="navigasi-nomor" class="d-flex flex-wrap"></div>
         <div class="alert alert-danger mt-3 mb-0 small">
-          <strong>Peringatan:</strong> Kamera Anda dipantau langsung oleh guru. Jangan menutup halaman atau berpindah aplikasi karena NISN otomatis <strong>TERKUNCI</strong>!
+          <strong>Peringatan:</strong> Kamera Anda tersambung langsung (CCTV) ke layar guru. Jangan menutup halaman atau berpindah aplikasi karena NISN otomatis <strong>TERKUNCI</strong>!
         </div>
       </div>
     </div>
@@ -417,11 +417,11 @@
 </div>
 
 <div id="camera-monitor" class="hidden">
-  <div class="rec-badge">● LIVE PENGAWASAN</div>
+  <div class="rec-badge">● CCTV LIVE AKTIF</div>
   <video id="video-preview" autoplay playsinline muted></video>
-  <div id="capture-log" class="py-1 bg-dark text-warning">Kamera Terhubung</div>
+  <div id="capture-log" class="py-1 bg-dark text-warning">Siaran Langsung Aktif</div>
 </div>
-<canvas id="hidden-canvas" width="240" height="180" class="hidden"></canvas>
+<canvas id="hidden-canvas" width="160" height="120" class="hidden"></canvas>
 
 <script>
   const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxVsDmJ4SxLt1ytQbR9b1F9CN_Z90QLKfBQQbSkCoz_4IWfw5JiuYwVj65LkcVmTd_g/exec';
@@ -437,11 +437,18 @@
 
   let currentGuru = null, idUjianTerpilih = null, base64GambarSoal = '';
   let daftarUjianGuru = [], daftarHasilGuru = [], daftarSiswaKelasGuru = [], hasilSedangDikoreksi = null;
-  let timerLiveGuru = null;
+  let timerCekPesertaBaru = null, peerGuru = null, activeCalls = {};
 
   let currentSiswa = null, dataMapelUjian = { daftarMapel: [], daftarUjian: [] }, ujianAktif = null;
   let daftarSoal = [], indexSoalAktif = 0, jawabanSiswa = {}, sedangUjian = false, videoStream = null;
-  let timerLiveSiswa = null;
+  let timerHeartbeatSiswa = null, peerSiswa = null;
+
+  // Buat kanvas kosong sebagai dummy stream saat guru melakukan panggilan satu arah ke siswa
+  function buatDummyStream() {
+    const c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    return c.captureStream(1);
+  }
 
   function switchLoginTab(tab, el) {
     document.querySelectorAll('#loginTab .nav-link').forEach(b => b.classList.remove('active'));
@@ -467,8 +474,7 @@
 
   // ==================== ADMIN ====================
   async function prosesLoginAdmin() {
-    const u = document.getElementById('input-admin-user').value;
-    const p = document.getElementById('input-admin-pass').value;
+    const u = document.getElementById('input-admin-user').value, p = document.getElementById('input-admin-pass').value;
     const btn = document.getElementById('btn-login-admin');
     btn.disabled = true; btn.textContent = 'Memeriksa...';
 
@@ -533,7 +539,7 @@
     loadAdminData();
   }
 
-  // ==================== GURU ====================
+  // ==================== GURU & CCTV REAL-TIME ====================
   function switchGuruTab(tab, el) {
     document.querySelectorAll('#view-guru .nav-link').forEach(b => b.classList.remove('active'));
     el.classList.add('active');
@@ -541,17 +547,115 @@
     document.getElementById('tab-guru-' + tab).classList.remove('hidden');
 
     if (tab === 'live') {
-      muatLiveMonitorGuru();
-      if (timerLiveGuru) clearInterval(timerLiveGuru);
-      timerLiveGuru = setInterval(muatLiveMonitorGuru, 5000);
+      inisialisasiCCTV_Guru();
+      if (timerCekPesertaBaru) clearInterval(timerCekPesertaBaru);
+      timerCekPesertaBaru = setInterval(sinkronPesertaCCTV, 8000);
     } else {
-      if (timerLiveGuru) clearInterval(timerLiveGuru);
+      if (timerCekPesertaBaru) clearInterval(timerCekPesertaBaru);
     }
   }
 
   function keluarPanelGuru() {
-    if (timerLiveGuru) clearInterval(timerLiveGuru);
+    if (timerCekPesertaBaru) clearInterval(timerCekPesertaBaru);
+    if (peerGuru) peerGuru.destroy();
     location.reload();
+  }
+
+  function inisialisasiCCTV_Guru() {
+    const statusEl = document.getElementById('status-koneksi-cctv');
+    if (!peerGuru || peerGuru.destroyed) {
+      statusEl.textContent = 'Menghubungkan server CCTV WebRTC...';
+      peerGuru = new Peer();
+      peerGuru.on('open', () => {
+        statusEl.innerHTML = '<span class="text-success fw-bold">● Terhubung Real-Time (30 FPS)</span> — Otomatis memindai peserta aktif';
+        sinkronPesertaCCTV();
+      });
+    } else {
+      sinkronPesertaCCTV();
+    }
+  }
+
+  async function sinkronPesertaCCTV() {
+    const grid = document.getElementById('grid-live-kamera');
+    try {
+      const activeList = await callApi({ action: 'getLiveMonitorGuru', usernameGuru: currentGuru.username });
+      if (!Array.isArray(activeList)) return;
+
+      if (activeList.length === 0) {
+        grid.innerHTML = '<div class="col-12 text-center py-5 text-muted">Belum ada siswa yang sedang aktif mengerjakan ujian saat ini.</div>';
+        Object.keys(activeCalls).forEach(k => { activeCalls[k].close(); delete activeCalls[k]; });
+        return;
+      }
+
+      // Hapus pesan kosong jika sebelumnya kosong
+      if (grid.querySelector('.text-muted.py-5')) grid.innerHTML = '';
+
+      const nisnAktifSet = new Set(activeList.map(i => String(i.nisn).trim()));
+
+      // Hapus kartu siswa yang sudah selesai ujian
+      Object.keys(activeCalls).forEach(nisnLama => {
+        if (!nisnAktifSet.has(nisnLama)) {
+          activeCalls[nisnLama].close();
+          delete activeCalls[nisnLama];
+          const cardEl = document.getElementById('cctv-card-' + nisnLama);
+          if (cardEl) cardEl.remove();
+        }
+      });
+
+      // Tambahkan kartu video real-time untuk setiap siswa yang aktif
+      activeList.forEach(item => {
+        const nisn = String(item.nisn).trim();
+        let cardEl = document.getElementById('cctv-card-' + nisn);
+
+        if (!cardEl) {
+          const col = document.createElement('div');
+          col.className = 'col-md-3 col-sm-6';
+          col.id = 'cctv-card-' + nisn;
+          col.innerHTML = `
+            <div class="card border-danger shadow-sm overflow-hidden">
+              <div class="bg-danger text-white px-2 py-1 d-flex justify-content-between small fw-bold">
+                <span>● LIVE CCTV • Kls ${item.kelas}</span>
+                <span id="cctv-soal-${nisn}">Soal #${item.soalAktif}</span>
+              </div>
+              <video id="cctv-vid-${nisn}" class="cctv-video" autoplay playsinline muted></video>
+              <div class="p-2 bg-white">
+                <div class="fw-bold text-truncate">${item.nama}</div>
+                <small class="text-muted d-block">NISN: ${nisn}</small>
+                <small class="text-primary d-block text-truncate">${item.judulUjian}</small>
+              </div>
+            </div>`;
+          grid.appendChild(col);
+
+          // Hubungkan stream video WebRTC langsung ke perangkat siswa
+          if (peerGuru && peerGuru.open) {
+            const call = peerGuru.call('SPANDIGO-CAT-' + nisn, buatDummyStream());
+            if (call) {
+              activeCalls[nisn] = call;
+              call.on('stream', remoteStream => {
+                const vidEl = document.getElementById('cctv-vid-' + nisn);
+                if (vidEl) vidEl.srcObject = remoteStream;
+              });
+            }
+          }
+        } else {
+          // Perbarui nomor soal aktif tanpa memutus video streaming
+          const badgeSoal = document.getElementById('cctv-soal-' + nisn);
+          if (badgeSoal) badgeSoal.textContent = 'Soal #' + item.soalAktif;
+
+          // Sambungkan ulang jika stream terputus
+          const vidEl = document.getElementById('cctv-vid-' + nisn);
+          if (vidEl && !vidEl.srcObject && peerGuru && peerGuru.open) {
+            const call = peerGuru.call('SPANDIGO-CAT-' + nisn, buatDummyStream());
+            if (call) {
+              activeCalls[nisn] = call;
+              call.on('stream', remoteStream => { vidEl.srcObject = remoteStream; });
+            }
+          }
+        }
+      });
+    } catch (e) {
+      console.error(e);
+    }
   }
 
   function toggleFormTipeSoal() {
@@ -621,7 +725,6 @@
         <button onclick="hapusUjianGuru(${u.rowIndex})" class="btn btn-outline-danger btn-sm">Hapus</button></div>`;
     });
 
-    // Isi dropdown filter rekap kelas/ujian
     const selFilter = document.getElementById('filter-rekap-ujian');
     const prevVal = selFilter.value;
     selFilter.innerHTML = '<option value="ALL">-- Semua Ujian & Kelas --</option>';
@@ -650,47 +753,6 @@
     });
   }
 
-  // ==================== LIVE KAMERA PENGAWASAN ====================
-  async function muatLiveMonitorGuru() {
-  const grid = document.getElementById('grid-live-kamera');
-  try {
-    const activeList = await callApi({ action: 'getLiveMonitorGuru', usernameGuru: currentGuru.username });
-
-    // Jika server mengembalikan objek pesan/error (misal Action tidak dikenal karena belum deploy)
-    if (!Array.isArray(activeList)) {
-      const pesan = activeList.error || activeList.message || 'Server belum di-deploy versi terbaru.';
-      grid.innerHTML = `<div class="col-12"><div class="alert alert-warning">Info Server: ${pesan}</div></div>`;
-      return;
-    }
-
-    if (activeList.length === 0) {
-      grid.innerHTML = '<div class="col-12 text-center py-4 text-muted">Saat ini belum ada siswa yang sedang aktif mengerjakan ujian Anda.</div>';
-      return;
-    }
-
-    grid.innerHTML = '';
-    activeList.forEach(item => {
-      grid.innerHTML += `
-        <div class="col-md-3 col-sm-6">
-          <div class="card border-danger shadow-sm overflow-hidden">
-            <div class="bg-danger text-white px-2 py-1 d-flex justify-content-between small fw-bold">
-              <span>● LIVE • Kls ${item.kelas}</span>
-              <span>Soal #${item.soalAktif}</span>
-            </div>
-            <img src="${item.frameBase64}" class="live-cam-img" alt="Kamera Siswa">
-            <div class="p-2 bg-white">
-              <div class="fw-bold text-truncate">${item.nama}</div>
-              <small class="text-muted d-block">NISN: ${item.nisn}</small>
-              <small class="text-primary d-block text-truncate">${item.judulUjian}</small>
-              <small class="text-secondary" style="font-size:10px;">Update: ${item.lastUpdate}</small>
-            </div>
-          </div>
-        </div>`;
-    });
-  } catch (err) {
-    grid.innerHTML = `<div class="col-12"><div class="alert alert-danger">Gagal memuat kamera live: ${err.message}</div></div>`;
-  }
-}
   // ==================== REKAP SATU KELAS & SHARE GRUP WA ====================
   function bukaModalRekapWA() {
     const filterId = document.getElementById('filter-rekap-ujian').value;
@@ -870,7 +932,7 @@
     loadDaftarSoalUjian(); loadGuruData();
   }
 
-  // ==================== SISWA & LIVE STREAMING FRAME ====================
+  // ==================== SISWA & SIARAN CCTV REAL-TIME ====================
   async function prosesLoginSiswa() {
     const nisn = document.getElementById('input-nisn').value.trim();
     if (!nisn) return showLoginError('Masukkan NISN Anda!');
@@ -894,6 +956,14 @@
     }
 
     currentSiswa = res;
+
+    // Daftarkan saluran CCTV PeerJS milik siswa dengan ID NISN
+    peerSiswa = new Peer('SPANDIGO-CAT-' + currentSiswa.nisn);
+    peerSiswa.on('call', call => {
+      // Otomatis jawab panggilan pengawas dengan menyiarkan aliran kamera depan siswa
+      call.answer(videoStream);
+    });
+
     document.getElementById('view-login').classList.add('hidden');
     document.getElementById('view-siswa-dashboard').classList.remove('hidden');
     document.getElementById('camera-monitor').classList.remove('hidden');
@@ -939,7 +1009,8 @@
   }
 
   function keluarDashboardSiswa() {
-    if (timerLiveSiswa) clearInterval(timerLiveSiswa);
+    if (timerHeartbeatSiswa) clearInterval(timerHeartbeatSiswa);
+    if (peerSiswa) peerSiswa.destroy();
     if (videoStream) videoStream.getTracks().forEach(t => t.stop());
     location.reload();
   }
@@ -963,29 +1034,24 @@
     renderNavigasiNomor();
     tampilkanSoal(0);
 
-    // Kirim frame live kamera ke pengawas setiap 5 detik (tanpa menyimpan ke Drive)
-    kirimFrameKePengawas();
-    if (timerLiveSiswa) clearInterval(timerLiveSiswa);
-    timerLiveSiswa = setInterval(kirimFrameKePengawas, 5000);
+    // Kirim status hadir & nomor soal aktif ke daftar pengawas (video mengalir langsung via WebRTC)
+    kirimStatusAktifSiswa();
+    if (timerHeartbeatSiswa) clearInterval(timerHeartbeatSiswa);
+    timerHeartbeatSiswa = setInterval(kirimStatusAktifSiswa, 10000);
   }
 
-  function kirimFrameKePengawas() {
+  function kirimStatusAktifSiswa() {
     if (!sedangUjian) return;
-    const video = document.getElementById('video-preview');
-    const canvas = document.getElementById('hidden-canvas');
     const logEl = document.getElementById('capture-log');
 
     if (!videoStream || !videoStream.active) {
       sedangUjian = false;
-      clearInterval(timerLiveSiswa);
+      clearInterval(timerHeartbeatSiswa);
       callApi({ action: 'setStatusSiswa', nisn: currentSiswa.nisn, statusBaru: 'TERKUNCI' });
       alert('Kamera mati! NISN otomatis dikunci.'); location.reload(); return;
     }
 
-    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-    const frameBase64 = canvas.toDataURL('image/jpeg', 0.45);
     const soalNomor = daftarSoal[indexSoalAktif] ? daftarSoal[indexSoalAktif].nomor : 1;
-
     callApi({
       action: 'kirimLiveFrame',
       nisn: currentSiswa.nisn,
@@ -994,9 +1060,9 @@
       idUjian: ujianAktif.idUjian,
       judulUjian: ujianAktif.judul,
       soalAktif: soalNomor,
-      frameBase64: frameBase64
+      frameBase64: 'WEBRTC_STREAM'
     }).then(() => {
-      logEl.textContent = `● Live Terpantau (Soal #${soalNomor})`;
+      logEl.textContent = `● CCTV Live (Soal #${soalNomor})`;
     });
   }
 
@@ -1010,7 +1076,7 @@
   document.addEventListener('visibilitychange', () => {
     if (sedangUjian && document.hidden) {
       sedangUjian = false;
-      if (timerLiveSiswa) clearInterval(timerLiveSiswa);
+      if (timerHeartbeatSiswa) clearInterval(timerHeartbeatSiswa);
       callApi({ action: 'setStatusSiswa', nisn: currentSiswa.nisn, statusBaru: 'TERKUNCI' }).then(() => {
         alert('PELANGGARAN! Anda menutup/meninggalkan halaman ujian. NISN otomatis TERKUNCI.');
         location.reload();
@@ -1047,6 +1113,8 @@
     document.getElementById('btn-next').classList.toggle('hidden', index === daftarSoal.length - 1);
     document.getElementById('btn-selesai').classList.toggle('hidden', index !== daftarSoal.length - 1);
     updateWarnaNavigasi();
+
+    if (sedangUjian) kirimStatusAktifSiswa();
   }
 
   function pilihJawaban(idSoal, val) {
@@ -1073,7 +1141,7 @@
   async function konfirmasiSelesai() {
     if (!confirm(`Anda menjawab ${Object.keys(jawabanSiswa).length} dari ${daftarSoal.length} soal. Selesaikan ujian sekarang?`)) return;
     sedangUjian = false;
-    if (timerLiveSiswa) clearInterval(timerLiveSiswa);
+    if (timerHeartbeatSiswa) clearInterval(timerHeartbeatSiswa);
     const btn = document.getElementById('btn-selesai');
     btn.disabled = true; btn.textContent = 'Mengirim...';
 
