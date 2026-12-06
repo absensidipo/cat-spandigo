@@ -655,14 +655,19 @@
   const grid = document.getElementById('grid-live-kamera');
   try {
     const activeList = await callApi({ action: 'getLiveMonitorGuru', usernameGuru: currentGuru.username });
-    if (activeList && activeList.error) {
-      grid.innerHTML = `<div class="col-12"><div class="alert alert-danger">Error Server: ${activeList.error}</div></div>`;
+
+    // Jika server mengembalikan objek pesan/error (misal Action tidak dikenal karena belum deploy)
+    if (!Array.isArray(activeList)) {
+      const pesan = activeList.error || activeList.message || 'Server belum di-deploy versi terbaru.';
+      grid.innerHTML = `<div class="col-12"><div class="alert alert-warning">Info Server: ${pesan}</div></div>`;
       return;
     }
-    if (!activeList || activeList.length === 0) {
+
+    if (activeList.length === 0) {
       grid.innerHTML = '<div class="col-12 text-center py-4 text-muted">Saat ini belum ada siswa yang sedang aktif mengerjakan ujian Anda.</div>';
       return;
     }
+
     grid.innerHTML = '';
     activeList.forEach(item => {
       grid.innerHTML += `
