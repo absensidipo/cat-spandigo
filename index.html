@@ -652,14 +652,17 @@
 
   // ==================== LIVE KAMERA PENGAWASAN ====================
   async function muatLiveMonitorGuru() {
-    const grid = document.getElementById('grid-live-kamera');
+  const grid = document.getElementById('grid-live-kamera');
+  try {
     const activeList = await callApi({ action: 'getLiveMonitorGuru', usernameGuru: currentGuru.username });
-
+    if (activeList && activeList.error) {
+      grid.innerHTML = `<div class="col-12"><div class="alert alert-danger">Error Server: ${activeList.error}</div></div>`;
+      return;
+    }
     if (!activeList || activeList.length === 0) {
       grid.innerHTML = '<div class="col-12 text-center py-4 text-muted">Saat ini belum ada siswa yang sedang aktif mengerjakan ujian Anda.</div>';
       return;
     }
-
     grid.innerHTML = '';
     activeList.forEach(item => {
       grid.innerHTML += `
@@ -679,8 +682,10 @@
           </div>
         </div>`;
     });
+  } catch (err) {
+    grid.innerHTML = `<div class="col-12"><div class="alert alert-danger">Gagal memuat kamera live: ${err.message}</div></div>`;
   }
-
+}
   // ==================== REKAP SATU KELAS & SHARE GRUP WA ====================
   function bukaModalRekapWA() {
     const filterId = document.getElementById('filter-rekap-ujian').value;
