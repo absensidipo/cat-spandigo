@@ -25,6 +25,7 @@
     }
     .opsi-label:hover { background-color: #e9f2ff; border-color: #0d6efd; }
     .opsi-radio:checked + .opsi-label { background-color: #0d6efd; color: #fff; border-color: #0a58ca; font-weight: 600; }
+    .live-cam-img { width: 100%; height: 160px; object-fit: cover; transform: scaleX(-1); background: #000; }
   </style>
 </head>
 <body oncontextmenu="return false;">
@@ -50,7 +51,7 @@
         <!-- Login Siswa -->
         <div id="form-login-siswa">
           <div class="alert alert-warning py-2 small">
-            <strong>Wajib Kamera:</strong> Izinkan kamera depan sebelum masuk. Dilarang menutup tab selama ujian berlangsung!
+            <strong>Wajib Kamera:</strong> Izinkan kamera depan sebelum masuk. Guru pengawas memantau kamera secara langsung selama ujian!
           </div>
           <div class="mb-3">
             <label class="form-label fw-semibold">NISN Peserta</label>
@@ -162,22 +163,24 @@
 </div>
 
 <!-- ========================================== -->
-<!-- 3. PANEL GURU PEMBUAT SOAL & KOREKTOR      -->
+<!-- 3. PANEL GURU (SOAL, LIVE KAMERA, REKAP WA) -->
 <!-- ========================================== -->
 <div id="view-guru" class="container-fluid py-4 hidden">
   <div class="d-flex justify-content-between align-items-center bg-white p-3 rounded shadow-sm mb-4">
     <div>
-      <h5 class="fw-bold mb-0 text-success">Panel Guru Pembuat & Korektor CAT</h5>
+      <h5 class="fw-bold mb-0 text-success">Panel Guru Pembuat & Pengawas CAT</h5>
       <small class="text-muted" id="guru-welcome">Guru</small>
     </div>
-    <button onclick="location.reload()" class="btn btn-outline-danger btn-sm">Keluar</button>
+    <button onclick="keluarPanelGuru()" class="btn btn-outline-danger btn-sm">Keluar</button>
   </div>
 
   <ul class="nav nav-tabs mb-3">
     <li class="nav-item"><button class="nav-link active fw-bold" onclick="switchGuruTab('ujian', this)">1. Daftar Ujian & Input Soal</button></li>
-    <li class="nav-item"><button class="nav-link fw-bold" onclick="switchGuruTab('nilai', this)">2. Hasil Ujian & Koreksi Esai</button></li>
+    <li class="nav-item"><button class="nav-link fw-bold text-danger" onclick="switchGuruTab('live', this)">2. ● Pantau Live Kamera Siswa</button></li>
+    <li class="nav-item"><button class="nav-link fw-bold" onclick="switchGuruTab('nilai', this)">3. Hasil, Koreksi & Rekap Kelas</button></li>
   </ul>
 
+  <!-- TAB 1: DAFTAR UJIAN & INPUT SOAL -->
   <div id="tab-guru-ujian" class="row">
     <div class="col-md-4 mb-3">
       <div class="card card-box p-3">
@@ -279,10 +282,31 @@
     </div>
   </div>
 
+  <!-- TAB 2: PANTAU LIVE KAMERA SISWA (TANPA PENYIMPANAN) -->
+  <div id="tab-guru-live" class="card card-box p-3 hidden">
+    <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+      <div>
+        <h6 class="fw-bold text-danger mb-0">● Pemantauan Kamera Langsung Peserta Ujian</h6>
+        <small class="text-muted">Tampilan otomatis diperbarui setiap 5 detik selama siswa mengerjakan ujian (tanpa menyimpan file foto).</small>
+      </div>
+      <button onclick="muatLiveMonitorGuru()" class="btn btn-sm btn-outline-danger fw-bold">Segarkan Sekarang</button>
+    </div>
+    <div id="grid-live-kamera" class="row g-3"></div>
+  </div>
+
+  <!-- TAB 3: HASIL UJIAN, KOREKSI ESAI & REKAP SHARE GRUP KELAS -->
   <div id="tab-guru-nilai" class="card card-box p-3 hidden">
-    <div class="d-flex justify-content-between align-items-center mb-2">
-      <h6 class="fw-bold mb-0">Daftar Hasil Ujian Peserta</h6>
-      <button onclick="loadGuruData()" class="btn btn-sm btn-outline-success">Refresh Data Terbaru</button>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 bg-light p-3 rounded border">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <label class="small fw-bold mb-0">Filter Rekap Ujian / Kelas:</label>
+        <select id="filter-rekap-ujian" class="form-select form-select-sm" style="width: auto; min-width: 240px;" onchange="renderTabelHasilGuru()">
+          <option value="ALL">-- Semua Ujian & Kelas --</option>
+        </select>
+      </div>
+      <div class="d-flex gap-2">
+        <button onclick="bukaModalRekapWA()" class="btn btn-success btn-sm fw-bold">📲 Rekap Kelas & Share Grup WA</button>
+        <button onclick="loadGuruData()" class="btn btn-sm btn-outline-primary">Refresh Data</button>
+      </div>
     </div>
 
     <div class="table-responsive">
@@ -290,13 +314,14 @@
         <thead class="table-light">
           <tr>
             <th>Waktu</th><th>Ujian</th><th>NISN & Nama</th><th>Kelas</th>
-            <th>Skor PG</th><th>Skor Esai</th><th>Total Bobot</th><th>Nilai Akhir</th><th>Status</th><th>Aksi & Foto</th>
+            <th>Skor PG</th><th>Skor Esai</th><th>Total Bobot</th><th>Nilai Akhir</th><th>Status</th><th>Aksi</th>
           </tr>
         </thead>
         <tbody id="tbody-nilai-guru"></tbody>
       </table>
     </div>
 
+    <!-- Panel Detail Lembar Jawaban & Koreksi Esai -->
     <div id="panel-koreksi-siswa" class="mt-4 p-3 bg-light border rounded hidden">
       <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
         <h6 class="fw-bold text-primary mb-0" id="judul-koreksi-siswa">Lembar Jawaban Siswa</h6>
@@ -305,6 +330,19 @@
       <div id="list-detail-jawaban-siswa"></div>
       <div class="text-end mt-3">
         <button id="btn-simpan-koreksi" onclick="simpanHasilKoreksi()" class="btn btn-success fw-bold px-4">Simpan Nilai Koreksi</button>
+      </div>
+    </div>
+
+    <!-- Box Preview Rekap Kelas Siap Share ke Grup WhatsApp -->
+    <div id="panel-rekap-wa" class="mt-4 p-3 bg-white border border-success rounded hidden">
+      <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+        <h6 class="fw-bold text-success mb-0">Rekap Hasil Ujian Satu Kelas (Siap Bagikan ke Grup Kelas)</h6>
+        <button onclick="document.getElementById('panel-rekap-wa').classList.add('hidden')" class="btn btn-sm btn-outline-secondary">Tutup</button>
+      </div>
+      <textarea id="teks-rekap-wa" class="form-control form-control-sm font-monospace mb-2" rows="12"></textarea>
+      <div class="d-flex gap-2 justify-content-end">
+        <button onclick="salinTeksRekapWA()" class="btn btn-outline-success btn-sm fw-bold">📋 Salin Teks Rekap</button>
+        <button onclick="kirimLangsungKeWA()" class="btn btn-success btn-sm fw-bold">📲 Buka & Bagikan ke WhatsApp</button>
       </div>
     </div>
   </div>
@@ -371,7 +409,7 @@
         <h6 class="fw-bold border-bottom pb-2">Navigasi Nomor</h6>
         <div id="navigasi-nomor" class="d-flex flex-wrap"></div>
         <div class="alert alert-danger mt-3 mb-0 small">
-          <strong>Peringatan:</strong> Jangan menutup halaman atau berpindah aplikasi. Akun NISN Anda akan otomatis <strong>TERKUNCI</strong>!
+          <strong>Peringatan:</strong> Kamera Anda dipantau langsung oleh guru. Jangan menutup halaman atau berpindah aplikasi karena NISN otomatis <strong>TERKUNCI</strong>!
         </div>
       </div>
     </div>
@@ -379,11 +417,11 @@
 </div>
 
 <div id="camera-monitor" class="hidden">
-  <div class="rec-badge">● KAMERA AKTIF</div>
+  <div class="rec-badge">● LIVE PENGAWASAN</div>
   <video id="video-preview" autoplay playsinline muted></video>
-  <div id="capture-log" class="py-1 bg-dark text-warning">Kamera Siap</div>
+  <div id="capture-log" class="py-1 bg-dark text-warning">Kamera Terhubung</div>
 </div>
-<canvas id="hidden-canvas" width="480" height="360" class="hidden"></canvas>
+<canvas id="hidden-canvas" width="240" height="180" class="hidden"></canvas>
 
 <script>
   const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxVsDmJ4SxLt1ytQbR9b1F9CN_Z90QLKfBQQbSkCoz_4IWfw5JiuYwVj65LkcVmTd_g/exec';
@@ -397,9 +435,13 @@
     return await res.json();
   }
 
-  let currentGuru = null, idUjianTerpilih = null, base64GambarSoal = '', daftarHasilGuru = [], hasilSedangDikoreksi = null;
+  let currentGuru = null, idUjianTerpilih = null, base64GambarSoal = '';
+  let daftarUjianGuru = [], daftarHasilGuru = [], daftarSiswaKelasGuru = [], hasilSedangDikoreksi = null;
+  let timerLiveGuru = null;
+
   let currentSiswa = null, dataMapelUjian = { daftarMapel: [], daftarUjian: [] }, ujianAktif = null;
-  let daftarSoal = [], indexSoalAktif = 0, jawabanSiswa = {}, sedangUjian = false, videoStream = null, soalSudahDifoto = {};
+  let daftarSoal = [], indexSoalAktif = 0, jawabanSiswa = {}, sedangUjian = false, videoStream = null;
+  let timerLiveSiswa = null;
 
   function switchLoginTab(tab, el) {
     document.querySelectorAll('#loginTab .nav-link').forEach(b => b.classList.remove('active'));
@@ -464,7 +506,7 @@
   async function simpanGuruBaru() {
     const user = document.getElementById('g-user').value, pass = document.getElementById('g-pass').value;
     const nama = document.getElementById('g-nama').value, mapel = document.getElementById('g-mapel').value, kelas = document.getElementById('g-kelas').value;
-    if (!user || !p || !nama || !mapel || !kelas) return alert('Semua kolom Guru wajib diisi!');
+    if (!user || !pass || !nama || !mapel || !kelas) return alert('Semua kolom Guru wajib diisi!');
     const res = await callApi({ action: 'tambahGuru', user, pass, nama, mapel, kelas });
     alert(res.message);
     if (res.success) { ['g-user', 'g-pass', 'g-nama', 'g-mapel', 'g-kelas'].forEach(id => document.getElementById(id).value = ''); loadAdminData(); }
@@ -495,9 +537,21 @@
   function switchGuruTab(tab, el) {
     document.querySelectorAll('#view-guru .nav-link').forEach(b => b.classList.remove('active'));
     el.classList.add('active');
-    document.getElementById('tab-guru-ujian').classList.add('hidden');
-    document.getElementById('tab-guru-nilai').classList.add('hidden');
+    ['ujian', 'live', 'nilai'].forEach(t => document.getElementById('tab-guru-' + t).classList.add('hidden'));
     document.getElementById('tab-guru-' + tab).classList.remove('hidden');
+
+    if (tab === 'live') {
+      muatLiveMonitorGuru();
+      if (timerLiveGuru) clearInterval(timerLiveGuru);
+      timerLiveGuru = setInterval(muatLiveMonitorGuru, 5000);
+    } else {
+      if (timerLiveGuru) clearInterval(timerLiveGuru);
+    }
+  }
+
+  function keluarPanelGuru() {
+    if (timerLiveGuru) clearInterval(timerLiveGuru);
+    location.reload();
   }
 
   function toggleFormTipeSoal() {
@@ -552,9 +606,13 @@
 
   async function loadGuruData() {
     const data = await callApi({ action: 'getGuruDashboardData', usernameGuru: currentGuru.username });
+    daftarUjianGuru = data.ujian;
+    daftarHasilGuru = data.hasil;
+    daftarSiswaKelasGuru = data.siswaKelas || [];
+
     const listEl = document.getElementById('list-ujian-guru');
-    listEl.innerHTML = data.ujian.length === 0 ? '<div class="text-muted p-2">Belum ada ujian yang dibuat.</div>' : '';
-    data.ujian.forEach(u => {
+    listEl.innerHTML = daftarUjianGuru.length === 0 ? '<div class="text-muted p-2">Belum ada ujian yang dibuat.</div>' : '';
+    daftarUjianGuru.forEach(u => {
       listEl.innerHTML += `<div class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
         <div style="cursor:pointer" onclick="bukaKelolaSoal('${u.id}', '${u.judul} (${u.mapel} - Kls ${u.kelas})')">
           <div class="fw-bold text-primary">${u.judul}</div>
@@ -563,19 +621,135 @@
         <button onclick="hapusUjianGuru(${u.rowIndex})" class="btn btn-outline-danger btn-sm">Hapus</button></div>`;
     });
 
-    daftarHasilGuru = data.hasil;
+    // Isi dropdown filter rekap kelas/ujian
+    const selFilter = document.getElementById('filter-rekap-ujian');
+    const prevVal = selFilter.value;
+    selFilter.innerHTML = '<option value="ALL">-- Semua Ujian & Kelas --</option>';
+    daftarUjianGuru.forEach(u => {
+      selFilter.innerHTML += `<option value="${u.id}">Kelas ${u.kelas} - ${u.mapel}: ${u.judul}</option>`;
+    });
+    if (prevVal) selFilter.value = prevVal;
+
+    renderTabelHasilGuru();
+  }
+
+  function renderTabelHasilGuru() {
+    const filterId = document.getElementById('filter-rekap-ujian').value;
     const tbNilai = document.getElementById('tbody-nilai-guru');
     tbNilai.innerHTML = '';
-    data.hasil.forEach((h, idx) => {
-      const badge = h.statusKoreksi === 'PERLU_KOREKSI' ? '<span class="badge bg-warning text-dark">Perlu Koreksi Esai</span>' : '<span class="badge bg-success">Selesai Dinilai</span>';
-      const linkFoto = h.folderUrl && h.folderUrl !== '-' ? `<a href="${h.folderUrl}" target="_blank" class="btn btn-info btn-sm text-white">Foto</a>` : '';
+
+    daftarHasilGuru.forEach((h, idx) => {
+      if (filterId !== 'ALL' && h.idUjian !== filterId) return;
+      const badge = h.statusKoreksi === 'PERLU_KOREKSI'
+        ? '<span class="badge bg-warning text-dark">Perlu Koreksi Esai</span>'
+        : '<span class="badge bg-success">Selesai Dinilai</span>';
       tbNilai.innerHTML += `<tr><td>${h.waktu}</td><td><strong>${h.judul}</strong><br><small class="text-muted">${h.mapel}</small></td>
         <td>${h.nisn}<br><strong>${h.nama}</strong></td><td>Kls ${h.kelas}</td><td>${h.skorPG}</td><td>${h.skorEsai}</td><td>${h.totalBobot}</td>
         <td class="fw-bold fs-6 text-primary">${h.statusKoreksi === 'PERLU_KOREKSI' ? '?' : h.nilaiAkhir}</td><td>${badge}</td>
-        <td><button onclick="bukaDetailKoreksi(${idx})" class="btn btn-primary btn-sm fw-bold">Buka Hasil / Koreksi</button> ${linkFoto}</td></tr>`;
+        <td><button onclick="bukaDetailKoreksi(${idx})" class="btn btn-primary btn-sm fw-bold">Buka Hasil / Koreksi</button></td></tr>`;
     });
   }
 
+  // ==================== LIVE KAMERA PENGAWASAN ====================
+  async function muatLiveMonitorGuru() {
+    const grid = document.getElementById('grid-live-kamera');
+    const activeList = await callApi({ action: 'getLiveMonitorGuru', usernameGuru: currentGuru.username });
+
+    if (!activeList || activeList.length === 0) {
+      grid.innerHTML = '<div class="col-12 text-center py-4 text-muted">Saat ini belum ada siswa yang sedang aktif mengerjakan ujian Anda.</div>';
+      return;
+    }
+
+    grid.innerHTML = '';
+    activeList.forEach(item => {
+      grid.innerHTML += `
+        <div class="col-md-3 col-sm-6">
+          <div class="card border-danger shadow-sm overflow-hidden">
+            <div class="bg-danger text-white px-2 py-1 d-flex justify-content-between small fw-bold">
+              <span>● LIVE • Kls ${item.kelas}</span>
+              <span>Soal #${item.soalAktif}</span>
+            </div>
+            <img src="${item.frameBase64}" class="live-cam-img" alt="Kamera Siswa">
+            <div class="p-2 bg-white">
+              <div class="fw-bold text-truncate">${item.nama}</div>
+              <small class="text-muted d-block">NISN: ${item.nisn}</small>
+              <small class="text-primary d-block text-truncate">${item.judulUjian}</small>
+              <small class="text-secondary" style="font-size:10px;">Update: ${item.lastUpdate}</small>
+            </div>
+          </div>
+        </div>`;
+    });
+  }
+
+  // ==================== REKAP SATU KELAS & SHARE GRUP WA ====================
+  function bukaModalRekapWA() {
+    const filterId = document.getElementById('filter-rekap-ujian').value;
+    if (filterId === 'ALL') {
+      return alert('Silakan pilih salah satu Ujian / Kelas terlebih dahulu pada dropdown Filter Rekap Ujian / Kelas!');
+    }
+
+    const ujianObj = daftarUjianGuru.find(u => u.id === filterId);
+    if (!ujianObj) return;
+
+    const siswaSatuKelas = daftarSiswaKelasGuru.filter(s => String(s.kelas) === String(ujianObj.kelas));
+    const hasilUjianIni = daftarHasilGuru.filter(h => h.idUjian === filterId);
+
+    const mapHasil = {};
+    hasilUjianIni.forEach(h => { mapHasil[h.nisn] = h; });
+
+    let teks = `*REKAP HASIL UJIAN CAT*\n`;
+    teks += `Sekolah : SMP Pangeran Diponegoro Karanggayam\n`;
+    teks += `Mapel   : ${ujianObj.mapel}\n`;
+    teks += `Ujian   : ${ujianObj.judul}\n`;
+    teks += `Kelas   : ${ujianObj.kelas}\n`;
+    teks += `Guru    : ${currentGuru.nama}\n`;
+    teks += `------------------------------------\n`;
+
+    let jmlSelesai = 0;
+    if (siswaSatuKelas.length > 0) {
+      siswaSatuKelas.forEach((s, idx) => {
+        const h = mapHasil[s.nisn];
+        if (h) {
+          jmlSelesai++;
+          const ketNilai = h.statusKoreksi === 'PERLU_KOREKSI'
+            ? `PG: ${h.skorPG} (Menunggu Koreksi Esai)`
+            : `Nilai: *${h.nilaiAkhir}*`;
+          teks += `${idx + 1}. ${s.nama} (${s.nisn}) — ${ketNilai}\n`;
+        } else {
+          teks += `${idx + 1}. ${s.nama} (${s.nisn}) — _Belum Mengerjakan_\n`;
+        }
+      });
+    } else {
+      hasilUjianIni.forEach((h, idx) => {
+        jmlSelesai++;
+        const ketNilai = h.statusKoreksi === 'PERLU_KOREKSI'
+          ? `PG: ${h.skorPG} (Menunggu Koreksi Esai)`
+          : `Nilai: *${h.nilaiAkhir}*`;
+        teks += `${idx + 1}. ${h.nama} (${h.nisn}) — ${ketNilai}\n`;
+      });
+    }
+
+    teks += `------------------------------------\n`;
+    teks += `Total Selesai: ${jmlSelesai} dari ${siswaSatuKelas.length || hasilUjianIni.length} siswa.`;
+
+    document.getElementById('teks-rekap-wa').value = teks;
+    document.getElementById('panel-rekap-wa').classList.remove('hidden');
+    document.getElementById('panel-rekap-wa').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function salinTeksRekapWA() {
+    const ta = document.getElementById('teks-rekap-wa');
+    ta.select();
+    navigator.clipboard.writeText(ta.value);
+    alert('Teks rekap kelas berhasil disalin! Silakan tempel (Paste) di Grup WhatsApp kelas.');
+  }
+
+  function kirimLangsungKeWA() {
+    const teks = document.getElementById('teks-rekap-wa').value;
+    window.open('https://wa.me/?text=' + encodeURIComponent(teks), '_blank');
+  }
+
+  // ==================== KELOLA SOAL & KOREKSI ====================
   async function simpanPaketUjianBaru() {
     const mapel = document.getElementById('u-mapel').value, kelas = document.getElementById('u-kelas').value, judul = document.getElementById('u-judul').value;
     if (!judul) return alert('Judul ujian wajib diisi!');
@@ -649,6 +823,7 @@
           <div class="p-2 bg-white border rounded small"><strong>Jawaban Siswa:</strong><br>${item.jawab}</div></div>`;
       }
     });
+    document.getElementById('panel-koreksi-siswa').scrollIntoView({ behavior: 'smooth' });
   }
 
   async function simpanHasilKoreksi() {
@@ -685,7 +860,7 @@
     loadDaftarSoalUjian(); loadGuruData();
   }
 
-  // ==================== SISWA & KAMERA ====================
+  // ==================== SISWA & LIVE STREAMING FRAME ====================
   async function prosesLoginSiswa() {
     const nisn = document.getElementById('input-nisn').value.trim();
     if (!nisn) return showLoginError('Masukkan NISN Anda!');
@@ -693,7 +868,7 @@
     btn.disabled = true; btn.textContent = 'Mengaktifkan Kamera...';
 
     try {
-      videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 240 }, audio: false });
       document.getElementById('video-preview').srcObject = videoStream;
     } catch (err) {
       btn.disabled = false; btn.textContent = 'Aktifkan Kamera & Masuk';
@@ -754,6 +929,7 @@
   }
 
   function keluarDashboardSiswa() {
+    if (timerLiveSiswa) clearInterval(timerLiveSiswa);
     if (videoStream) videoStream.getTracks().forEach(t => t.stop());
     location.reload();
   }
@@ -761,7 +937,7 @@
   async function mulaiUjianTerpilih(idUjian, judul, mapel) {
     if (!confirm('DILARANG menutup halaman atau berpindah aplikasi karena NISN akan terkunci. Lanjutkan?')) return;
     ujianAktif = { idUjian, judul, mapel };
-    jawabanSiswa = {}; soalSudahDifoto = {};
+    jawabanSiswa = {};
     callApi({ action: 'setStatusSiswa', nisn: currentSiswa.nisn, statusBaru: 'SEDANG_UJIAN' });
 
     daftarSoal = await callApi({ action: 'getSoalUntukSiswa', idUjian });
@@ -773,7 +949,45 @@
     if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
     history.pushState(null, null, location.href);
     window.onpopstate = () => { history.go(1); alert('Dilarang menekan tombol kembali selama ujian!'); };
-    renderNavigasiNomor(); tampilkanSoal(0);
+
+    renderNavigasiNomor();
+    tampilkanSoal(0);
+
+    // Kirim frame live kamera ke pengawas setiap 5 detik (tanpa menyimpan ke Drive)
+    kirimFrameKePengawas();
+    if (timerLiveSiswa) clearInterval(timerLiveSiswa);
+    timerLiveSiswa = setInterval(kirimFrameKePengawas, 5000);
+  }
+
+  function kirimFrameKePengawas() {
+    if (!sedangUjian) return;
+    const video = document.getElementById('video-preview');
+    const canvas = document.getElementById('hidden-canvas');
+    const logEl = document.getElementById('capture-log');
+
+    if (!videoStream || !videoStream.active) {
+      sedangUjian = false;
+      clearInterval(timerLiveSiswa);
+      callApi({ action: 'setStatusSiswa', nisn: currentSiswa.nisn, statusBaru: 'TERKUNCI' });
+      alert('Kamera mati! NISN otomatis dikunci.'); location.reload(); return;
+    }
+
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    const frameBase64 = canvas.toDataURL('image/jpeg', 0.45);
+    const soalNomor = daftarSoal[indexSoalAktif] ? daftarSoal[indexSoalAktif].nomor : 1;
+
+    callApi({
+      action: 'kirimLiveFrame',
+      nisn: currentSiswa.nisn,
+      nama: currentSiswa.nama,
+      kelas: currentSiswa.kelas,
+      idUjian: ujianAktif.idUjian,
+      judulUjian: ujianAktif.judul,
+      soalAktif: soalNomor,
+      frameBase64: frameBase64
+    }).then(() => {
+      logEl.textContent = `● Live Terpantau (Soal #${soalNomor})`;
+    });
   }
 
   window.addEventListener('beforeunload', e => {
@@ -786,6 +1000,7 @@
   document.addEventListener('visibilitychange', () => {
     if (sedangUjian && document.hidden) {
       sedangUjian = false;
+      if (timerLiveSiswa) clearInterval(timerLiveSiswa);
       callApi({ action: 'setStatusSiswa', nisn: currentSiswa.nisn, statusBaru: 'TERKUNCI' }).then(() => {
         alert('PELANGGARAN! Anda menutup/meninggalkan halaman ujian. NISN otomatis TERKUNCI.');
         location.reload();
@@ -822,28 +1037,6 @@
     document.getElementById('btn-next').classList.toggle('hidden', index === daftarSoal.length - 1);
     document.getElementById('btn-selesai').classList.toggle('hidden', index !== daftarSoal.length - 1);
     updateWarnaNavigasi();
-
-    if (!soalSudahDifoto[soal.nomor]) { soalSudahDifoto[soal.nomor] = true; ambilDuaFotoOtomatis(soal.nomor); }
-  }
-
-  function ambilDuaFotoOtomatis(nomorSoal) {
-    const video = document.getElementById('video-preview'), canvas = document.getElementById('hidden-canvas'), ctx = canvas.getContext('2d'), logEl = document.getElementById('capture-log');
-    if (!videoStream || !videoStream.active) {
-      sedangUjian = false;
-      callApi({ action: 'setStatusSiswa', nisn: currentSiswa.nisn, statusBaru: 'TERKUNCI' });
-      alert('Kamera mati! NISN otomatis dikunci.'); location.reload(); return;
-    }
-    logEl.textContent = `Foto Soal #${nomorSoal} (1/2)...`;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const foto1 = canvas.toDataURL('image/jpeg', 0.65);
-
-    setTimeout(() => {
-      logEl.textContent = `Foto Soal #${nomorSoal} (2/2)...`;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const foto2 = canvas.toDataURL('image/jpeg', 0.65);
-      callApi({ action: 'simpanDuaFotoPengawasan', nisn: currentSiswa.nisn, nama: currentSiswa.nama, judulUjian: ujianAktif.judul, nomorSoal, base64Img1: foto1, base64Img2: foto2 })
-        .then(() => { logEl.textContent = `2 Foto Soal #${nomorSoal} OK`; });
-    }, 1500);
   }
 
   function pilihJawaban(idSoal, val) {
@@ -870,6 +1063,7 @@
   async function konfirmasiSelesai() {
     if (!confirm(`Anda menjawab ${Object.keys(jawabanSiswa).length} dari ${daftarSoal.length} soal. Selesaikan ujian sekarang?`)) return;
     sedangUjian = false;
+    if (timerLiveSiswa) clearInterval(timerLiveSiswa);
     const btn = document.getElementById('btn-selesai');
     btn.disabled = true; btn.textContent = 'Mengirim...';
 
@@ -877,6 +1071,13 @@
       action: 'submitJawabanUjian', idUjian: ujianAktif.idUjian, judulUjian: ujianAktif.judul,
       mapel: ujianAktif.mapel, nisn: currentSiswa.nisn, nama: currentSiswa.nama, kelas: currentSiswa.kelas, jawabanSiswaObj: jawabanSiswa
     });
+
+    if (!res.success) {
+      alert('Gagal mengirim jawaban: ' + (res.error || 'Terjadi kesalahan server'));
+      btn.disabled = false; btn.textContent = 'Selesai & Kirim Jawaban';
+      return;
+    }
+
     alert(res.adaEsai ? `Ujian Selesai!\nSkor PG: ${res.skorPG}\nNilai akhir menunggu koreksi Esai dari Guru.` : `Ujian Selesai!\nSkor: ${res.skorPG}/${res.totalBobot}\nNilai Akhir: ${res.nilaiAkhir}`);
     btn.disabled = false; btn.textContent = 'Selesai & Kirim Jawaban';
     document.getElementById('view-ruang-ujian').classList.add('hidden');
